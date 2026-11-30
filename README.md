@@ -8,16 +8,24 @@ consulta o IGDB e a Steam diretamente.
 
 ## Funcionalidades
 
-- **Busca com capa** pelo [IGDB](https://www.igdb.com/). Também dá pra adicionar só com o nome.
-- **Status pessoal:** Quero jogar, Jogando, Pausado, Zerado, 100%, Dropado.
+- **Busca com capa** pelo [IGDB](https://www.igdb.com/), mostrando só jogos principais (remakes,
+  remasters e ports incluídos); DLCs e expansões aparecem marcando uma opção. Também dá pra
+  adicionar só com o nome.
+- **Status pessoal:** Quero jogar, Jogando, Online, Pausado, Zerado, 100%, Dropado.
 - **Como conheço o jogo:** Joguei, Assisti, Joguei e assisti ou Ainda não. Para os assistidos,
   guarda quem jogou/onde assisti e se vi até o fim.
 - **Nota** de 0 a 10.
 - **Jogatinas:** cada vez que joguei, com plataforma (texto livre com sugestões: Steam, Epic
-  Games, GOG, consoles...), horas, datas e se zerei. As horas totais são somadas.
+  Games, GOG, consoles...), tempo em horas e minutos, datas (DD/MM/AAAA) e se zerei.
+- **Horas totais:** soma das jogatinas com as horas da Steam. Jogatinas com plataforma
+  "Steam"/"Steam Deck" não entram na soma, porque já estão no tempo da Steam.
 - **Conquistas da Steam:** vincula o jogo à biblioteca Steam e sincroniza as conquistas
-  (com ícones e datas) e as horas jogadas. Jogos de fora da Steam: contagem manual.
+  (com ícones e datas) e as horas jogadas. Jogos da Família Steam ou removidos da loja podem
+  ser vinculados pela busca da loja ou pelo AppID. Jogos de fora da Steam: contagem manual.
+- **Atualizar tudo da Steam** (em Configurações): atualiza horas e conquistas de todos os jogos
+  vinculados de uma vez.
 - **Filtros** por status, joguei/assisti e plataforma; ordenação por recentes, nome, horas ou nota.
+  Os filtros e a rolagem se mantêm ao abrir um jogo e voltar.
 - **Backup:** exporta tudo para um `.json` (pelo "Compartilhar" do Android, ex.: Google Drive)
   e importa de volta.
 
@@ -29,8 +37,9 @@ MeusJogos.Core/        Razor Class Library: telas, modelo, integrações e armaz
   Data/GameStore.cs          Leitura/gravação do jogos.json + exportar/importar
   Services/                  IgdbService, SteamService, interfaces de plataforma
   Components/Pages/          Home, Adicionar, Jogo, Config
-  Components/Ui/             Picker (seletor em bottom sheet) e SuggestInput (texto + sugestões)
+  Components/Ui/             Picker, SuggestInput, DateInput, DurationInput
   wwwroot/app.css            Tema escuro, layout mobile
+  wwwroot/app.js             Lembra a rolagem da tela inicial
 MeusJogos.Mobile/      App MAUI (Android): hospeda as telas num BlazorWebView
   MauiProgram.cs             Registro dos serviços
   Services/                  SecureStorage (chaves) e compartilhar/escolher arquivo

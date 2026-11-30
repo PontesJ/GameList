@@ -5,6 +5,7 @@ public enum GameStatus
 {
     QueroJogar,
     Jogando,
+    Online,     // jogo online/contínuo, sem "zerar"
     Pausado,
     Zerado,
     Completo,   // 100% / platinado
@@ -60,12 +61,24 @@ public class Game
     [System.Text.Json.Serialization.JsonIgnore]
     public decimal TotalHours => Playthroughs.Sum(p => p.Hours ?? 0);
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public decimal SteamHours => (SteamPlaytimeMinutes ?? 0) / 60m;
+
+    /// <summary>Horas das jogatinas que não são da Steam (as da Steam já vêm no tempo da própria Steam).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public decimal NonSteamPlaythroughHours =>
+        Playthroughs.Where(p => !IsSteamPlatform(p.Platform)).Sum(p => p.Hours ?? 0);
+
     /// <summary>
-    /// Horas exibidas na lista: as das jogatinas, se houver; senão, as da Steam.
-    /// (Não soma as duas pra não contar em dobro quem anota a jogatina da Steam também.)
+    /// Total de horas: com Steam vinculada, soma as horas da Steam com as jogatinas de outras
+    /// plataformas (jogatinas "Steam"/"Steam Deck" ficam de fora pra não contar em dobro).
+    /// Sem Steam, é a soma das jogatinas.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public decimal DisplayHours => TotalHours > 0 ? TotalHours : (SteamPlaytimeMinutes ?? 0) / 60m;
+    public decimal DisplayHours => SteamPlaytimeMinutes is > 0 ? NonSteamPlaythroughHours + SteamHours : TotalHours;
+
+    private static bool IsSteamPlatform(string? platform) =>
+        platform is not null && platform.Contains("steam", StringComparison.OrdinalIgnoreCase);
 
     [System.Text.Json.Serialization.JsonIgnore]
     public IEnumerable<string> PlayedPlatforms =>
@@ -111,6 +124,7 @@ public static class Labels
     {
         GameStatus.QueroJogar => "Quero jogar",
         GameStatus.Jogando => "Jogando",
+        GameStatus.Online => "Online",
         GameStatus.Pausado => "Pausado",
         GameStatus.Zerado => "Zerado",
         GameStatus.Completo => "100%",

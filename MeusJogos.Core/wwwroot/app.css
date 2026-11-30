@@ -90,6 +90,7 @@ h1:focus { outline: none; }
 /* cores por status */
 .st-querojogar { --st: #8fa3bf; }
 .st-jogando    { --st: #4cc3ff; }
+.st-online     { --st: #2dd4bf; }
 .st-pausado    { --st: #f2c94c; }
 .st-zerado     { --st: #4ade80; }
 .st-completo   { --st: #c084fc; }
@@ -292,3 +293,11 @@ h1:focus { outline: none; }
 /* esconde as setinhas do input number */
 .duration input::-webkit-outer-spin-button, .duration input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .duration input[type=number] { -moz-appearance: textfield; }
+
+.type-tag {
+    display: inline-block; margin-left: .3rem; vertical-align: middle;
+    font-size: .7rem; font-weight: 600; padding: .05rem .4rem; border-radius: 999px;
+    color: var(--muted); border: 1px solid var(--border);
+}
+
+.error-list { margin: .4rem 0 0; padding-left: 1.1rem; color: var(--muted); }

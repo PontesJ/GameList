@@ -1,5 +1,7 @@
 ﻿@page "/"
 @inject GameStore Store
+@inject HomeFilterState Filters
+@inject IJSRuntime JS
 
 <PageTitle>Meus Jogos</PageTitle>
 
@@ -39,7 +41,7 @@ else
 {
     var list = Filtered().ToList();
     <p class="muted small">@list.Count jogo(s)</p>
-    <div class="grid">
+    <div class="grid" data-home-list>
         @foreach (var g in list)
         {
             <a class="card" href="jogo/@g.Id">
@@ -73,11 +75,13 @@ else
 
 @code {
     private List<Game> games = [];
-    private string search = "";
-    private GameStatus? statusFilter;
-    private string experienceFilter = "";
-    private string platformFilter = "";
-    private string sort = "recentes";
+
+    // Os filtros ficam no HomeFilterState pra não se perderem ao abrir um jogo e voltar.
+    private string search { get => Filters.Search; set => Filters.Search = value; }
+    private GameStatus? statusFilter { get => Filters.Status; set => Filters.Status = value; }
+    private string experienceFilter { get => Filters.Experience; set => Filters.Experience = value; }
+    private string platformFilter { get => Filters.Platform; set => Filters.Platform = value; }
+    private string sort { get => Filters.Sort; set => Filters.Sort = value; }
 
     private static readonly List<PickerOption> experienceOptions =
     [
@@ -100,6 +104,17 @@ else
         [new("", "Todas"), .. games.SelectMany(g => g.PlayedPlatforms).Distinct().Order().Select(p => new PickerOption(p, p))];
 
     protected override void OnInitialized() => games = Store.GetAll();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            await JS.InvokeVoidAsync("meusJogos.trackHomeScroll");
+            await JS.InvokeVoidAsync("meusJogos.restoreHomeScroll");
+        }
+        catch (JSException) { }   // script não carregado: só não restaura a rolagem
+    }
 
     private IEnumerable<Game> Filtered()
     {

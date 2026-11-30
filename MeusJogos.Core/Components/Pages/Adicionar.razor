@@ -11,6 +11,9 @@
     <input class="input grow" placeholder="Nome do jogo..." @bind="term" autofocus />
     <button class="btn btn-primary" type="submit" disabled="@loading">@(loading ? "Buscando..." : "Buscar")</button>
 </form>
+<label class="check small">
+    <input type="checkbox" @bind="includeDlc" @bind:after="Search" /> Mostrar DLCs e expansões
+</label>
 
 @if (!igdbConfigured)
 {
@@ -37,7 +40,7 @@
                     @if (r.CoverUrl() is string url) { <img src="@url" alt="" loading="lazy" /> }
                 </div>
                 <div class="result-info">
-                    <strong>@r.Name</strong>
+                    <strong>@r.Name @if (r.TypeLabel is string tl) { <span class="type-tag">@tl</span> }</strong>
                     <span class="muted small">@r.ReleaseYear @(r.Platforms.Count > 0 ? "· " + string.Join(", ", r.Platforms.Take(4)) : "")</span>
                 </div>
                 @if (already)
@@ -65,6 +68,7 @@
     private bool loading;
     private string? error;
     private List<IgdbGame>? results;
+    private bool includeDlc;
     private bool igdbConfigured = true;
 
     protected override async Task OnInitializedAsync() => igdbConfigured = await Igdb.IsConfiguredAsync();
@@ -74,7 +78,7 @@
         error = null;
         if (string.IsNullOrWhiteSpace(term) || !igdbConfigured) return;
         loading = true;
-        try { results = await Igdb.SearchAsync(term); }
+        try { results = await Igdb.SearchAsync(term, includeDlc); }
         catch (Exception ex) { error = ex.Message; }
         finally { loading = false; }
     }

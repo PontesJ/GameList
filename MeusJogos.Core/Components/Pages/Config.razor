@@ -1,5 +1,7 @@
 @page "/config"
+@implements IDisposable
 @inject ISettingsStore SettingsStore
+@inject SteamService Steam
 @inject IFileExchange Files
 @inject GameStore Store
 
@@ -37,6 +39,40 @@
             </div>
         </div>
     }
+</section>
+
+<section class="panel">
+    <h2>Atualizar da Steam</h2>
+    <p class="muted small">
+        Atualiza as horas e as conquistas de todos os jogos vinculados à Steam (@LinkedCount jogo(s)).
+        Jogos da Família Steam atualizam só as conquistas.
+    </p>
+
+    @if (refreshing)
+    {
+        <p class="small">Atualizando @refreshDone de @refreshTotal@(refreshCurrent is null ? "" : $": {refreshCurrent}")...</p>
+        <div class="progress"><div class="progress-bar" style="width:@(refreshTotal == 0 ? 0 : refreshDone * 100 / refreshTotal)%"></div></div>
+    }
+    else if (refreshSummary is not null)
+    {
+        <p class="@(refreshErrors.Count > 0 ? "alert" : "ok")">@refreshSummary</p>
+        @if (refreshErrors.Count > 0)
+        {
+            <ul class="error-list small">
+                @foreach (var e in refreshErrors) { <li>@e</li> }
+            </ul>
+        }
+    }
+
+    <div class="row">
+        <button class="btn btn-primary" @onclick="RefreshAll" disabled="@(refreshing || LinkedCount == 0)">
+            @(refreshing ? "Atualizando..." : "Atualizar tudo")
+        </button>
+        @if (refreshing)
+        {
+            <button class="btn" @onclick="() => cts?.Cancel()">Parar</button>
+        }
+    </div>
 </section>
 
 <section class="panel">
@@ -84,6 +120,15 @@
     private bool backupError;
     private List<Game>? pendingImport;
 
+    private bool refreshing;
+    private int refreshDone, refreshTotal;
+    private string? refreshCurrent;
+    private string? refreshSummary;
+    private readonly List<string> refreshErrors = [];
+    private CancellationTokenSource? cts;
+
+    private int LinkedCount => Store.GetAll().Count(g => g.SteamAppId is not null);
+
     protected override async Task OnInitializedAsync()
     {
         var s = await SettingsStore.GetAsync();
@@ -125,6 +170,75 @@
         backupError = false;
         pendingImport = null;
     }
+
+    private async Task RefreshAll()
+    {
+        refreshErrors.Clear();
+        refreshSummary = null;
+
+        var cfg = await SettingsStore.GetAsync();
+        if (!cfg.SteamConfigured)
+        {
+            refreshSummary = "Preencha a API key e o SteamID da Steam abaixo antes.";
+            refreshErrors.Add("Steam não configurada.");
+            return;
+        }
+
+        var games = Store.GetAll().Where(g => g.SteamAppId is not null).OrderBy(g => g.Title).ToList();
+        refreshTotal = games.Count;
+        refreshDone = 0;
+        refreshing = true;
+        cts = new CancellationTokenSource();
+        var ct = cts.Token;
+        var updated = 0;
+
+        try
+        {
+            // Horas: uma chamada só pra biblioteca inteira.
+            Dictionary<int, int>? playtimes = null;
+            try
+            {
+                playtimes = (await Steam.GetOwnedGamesAsync(refresh: true, ct))
+                    .GroupBy(o => o.AppId).ToDictionary(g => g.Key, g => g.First().PlaytimeMinutes);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                refreshErrors.Add($"Horas não atualizadas: {ex.Message}");
+            }
+
+            foreach (var g in games)
+            {
+                ct.ThrowIfCancellationRequested();
+                refreshCurrent = g.Title;
+                StateHasChanged();
+                try
+                {
+                    await Steam.RefreshGameAsync(g, playtimes, ct);
+                    Store.Save(g, touch: false);   // não mexe na ordem "Recentes"
+                    updated++;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    refreshErrors.Add($"{g.Title}: {ex.Message}");
+                }
+                refreshDone++;
+            }
+            refreshSummary = $"{updated} de {games.Count} jogo(s) atualizado(s).";
+        }
+        catch (OperationCanceledException)
+        {
+            refreshSummary = $"Parado. {updated} de {games.Count} jogo(s) atualizado(s).";
+        }
+        finally
+        {
+            refreshing = false;
+            refreshCurrent = null;
+            cts?.Dispose();
+            cts = null;
+        }
+    }
+
+    public void Dispose() => cts?.Cancel();
 
     private async Task RunBackup(Func<Task> action)
     {

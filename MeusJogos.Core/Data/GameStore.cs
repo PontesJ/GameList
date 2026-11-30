@@ -53,11 +53,12 @@ public class GameStore
         lock (_lock) return _games.Any(g => g.IgdbId == igdbId);
     }
 
-    public void Save(Game game)
+    /// <param name="touch">Atualiza o UpdatedAt (ordem "Recentes"). Falso em atualizações automáticas.</param>
+    public void Save(Game game, bool touch = true)
     {
         lock (_lock)
         {
-            game.UpdatedAt = DateTime.Now;
+            if (touch) game.UpdatedAt = DateTime.Now;
             var idx = _games.FindIndex(x => x.Id == game.Id);
             if (idx >= 0) _games[idx] = Clone(game);
             else _games.Add(Clone(game));

@@ -5,8 +5,29 @@ using System.Text.Json.Serialization;
 namespace MeusJogos.Services;
 
 public record IgdbGame(int Id, string Name, string? CoverImageId, int? ReleaseYear,
-    string? Summary, List<string> Genres, List<string> Platforms)
+    string? Summary, List<string> Genres, List<string> Platforms, int? GameType = null)
 {
+    /// <summary>Rótulo do tipo quando não é jogo principal (ex.: "DLC"), senão null.</summary>
+    public string? TypeLabel => GameType switch
+    {
+        null or 0 => null,
+        1 => "DLC",
+        2 => "Expansão",
+        3 => "Pacote",
+        4 => "Expansão standalone",
+        5 => "Mod",
+        6 => "Episódio",
+        7 => "Temporada",
+        8 => "Remake",
+        9 => "Remaster",
+        10 => "Versão expandida",
+        11 => "Port",
+        12 => "Fork",
+        13 => "Pack",
+        14 => "Atualização",
+        _ => "Outro"
+    };
+
     public string? CoverUrl(string size = "cover_small") =>
         CoverImageId is null ? null : $"https://images.igdb.com/igdb/image/upload/t_{size}/{CoverImageId}.jpg";
 }
@@ -26,11 +47,16 @@ public class IgdbService(HttpClient http, ISettingsStore settings)
 
     public async Task<bool> IsConfiguredAsync() => (await settings.GetAsync()).IgdbConfigured;
 
-    public async Task<List<IgdbGame>> SearchAsync(string term, CancellationToken ct = default)
+    // game_type do IGDB: 0 jogo principal, 4 expansão standalone, 8 remake, 9 remaster, 10 versão expandida, 11 port.
+    // Os outros (DLC, expansão, pacote, episódio, temporada...) só aparecem com includeDlc.
+    private const string MainGameTypes = "(0,4,8,9,10,11)";
+
+    public async Task<List<IgdbGame>> SearchAsync(string term, bool includeDlc = false, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(term)) return [];
         var safe = term.Replace("\\", "").Replace("\"", "");
-        var body = $"search \"{safe}\"; fields name, cover.image_id, first_release_date, summary, genres.name, platforms.name; limit 20;";
+        var where = includeDlc ? "" : $" where game_type = {MainGameTypes};";
+        var body = $"search \"{safe}\"; fields name, cover.image_id, first_release_date, summary, genres.name, platforms.name, game_type;{where} limit 30;";
 
         var cfg = await settings.GetAsync();
         var token = await GetTokenAsync(cfg, ct);
@@ -53,7 +79,8 @@ public class IgdbService(HttpClient http, ISettingsStore settings)
             r.FirstReleaseDate is long ts ? DateTimeOffset.FromUnixTimeSeconds(ts).Year : null,
             r.Summary,
             r.Genres?.Select(g => g.Name).OfType<string>().ToList() ?? [],
-            r.Platforms?.Select(p => p.Name).OfType<string>().ToList() ?? []
+            r.Platforms?.Select(p => p.Name).OfType<string>().ToList() ?? [],
+            r.GameType
         )).ToList();
     }
 
@@ -99,5 +126,6 @@ public class IgdbService(HttpClient http, ISettingsStore settings)
         [property: JsonPropertyName("first_release_date")] long? FirstReleaseDate,
         [property: JsonPropertyName("summary")] string? Summary,
         [property: JsonPropertyName("genres")] List<Named>? Genres,
-        [property: JsonPropertyName("platforms")] List<Named>? Platforms);
+        [property: JsonPropertyName("platforms")] List<Named>? Platforms,
+        [property: JsonPropertyName("game_type")] int? GameType);
 }

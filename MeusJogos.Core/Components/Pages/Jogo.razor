@@ -114,9 +114,15 @@
             <button class="btn btn-danger-ghost" @onclick="() => RemovePlaythrough(pt)">Remover</button>
         </div>
     }
-    @if (game.TotalHours > 0)
+    @if (game.DisplayHours > 0)
     {
-        <p class="muted small">Total: @game.TotalHours.ToString("0.#")h</p>
+        <p class="muted small">
+            Total: @game.DisplayHours.ToString("0.#")h
+            @if (game.SteamPlaytimeMinutes is > 0)
+            {
+                <span>(@game.NonSteamPlaythroughHours.ToString("0.#")h nas jogatinas + @game.SteamHours.ToString("0.#")h na Steam)</span>
+            }
+        </p>
     }
 </section>
 
@@ -192,7 +198,7 @@
 
                     <p class="muted small">
                         Não apareceu? Jogos removidos da loja (como o Crysis original) não saem na busca.
-                        Informe o AppID - dá pra achar pesquisando o jogo no <a href="https://steamdb.info" target="_blank">SteamDB</a>.
+                        Informe o AppID — dá pra achar pesquisando o jogo no <a href="https://steamdb.info" target="_blank">SteamDB</a>.
                     </p>
                     <div class="row">
                         <input class="input grow" inputmode="numeric" placeholder="AppID" @bind="manualAppId" @bind:event="oninput" />

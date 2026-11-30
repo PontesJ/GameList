@@ -47,6 +47,19 @@ public class SteamService(HttpClient http, ISettingsStore settings)
     }
 
     /// <summary>
+    /// Atualiza conquistas e horas de um jogo já vinculado. <paramref name="playtimes"/>: AppID → minutos,
+    /// da biblioteca (jogos da Família Steam não estão nela, então ficam sem horas).
+    /// </summary>
+    public async Task RefreshGameAsync(Game game, IReadOnlyDictionary<int, int>? playtimes, CancellationToken ct = default)
+    {
+        if (game.SteamAppId is not int appId) return;
+        game.Achievements = await GetAchievementsAsync(appId, ct);
+        game.AchievementsSyncedAt = DateTime.Now;
+        if (playtimes is not null && playtimes.TryGetValue(appId, out var minutes))
+            game.SteamPlaytimeMinutes = minutes;
+    }
+
+    /// <summary>
     /// Busca na loja da Steam pelo nome. Serve pra vincular jogos que não estão na biblioteca
     /// (ex.: jogados pela Família Steam). Não precisa de API key.
     /// </summary>

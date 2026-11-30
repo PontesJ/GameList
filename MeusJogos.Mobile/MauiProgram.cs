@@ -23,6 +23,9 @@ public static class MauiProgram
         builder.Services.AddSingleton<ISettingsStore, SecureSettingsStore>();
         builder.Services.AddSingleton<IFileExchange, MauiFileExchange>();
 
+        // Filtros da tela inicial (mantidos ao navegar)
+        builder.Services.AddSingleton<HomeFilterState>();
+
         // APIs
         builder.Services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(30) });
         builder.Services.AddSingleton<IgdbService>();
