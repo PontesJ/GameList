@@ -94,6 +94,7 @@ h1:focus { outline: none; }
 .st-pausado    { --st: #f2c94c; }
 .st-zerado     { --st: #4ade80; }
 .st-completo   { --st: #c084fc; }
+.st-jogado     { --st: #f472b6; }
 .st-dropado    { --st: #ff6b6b; }
 .chip.active[class*="st-"] { background: var(--st); border-color: var(--st); }
 

@@ -9,6 +9,7 @@ public enum GameStatus
     Pausado,
     Zerado,
     Completo,   // 100% / platinado
+    Jogado,     // já joguei, mas o jogo não tem fim (ex.: Subway Surfers)
     Dropado
 }
 
@@ -128,6 +129,7 @@ public static class Labels
         GameStatus.Pausado => "Pausado",
         GameStatus.Zerado => "Zerado",
         GameStatus.Completo => "100%",
+        GameStatus.Jogado => "Jogado",
         GameStatus.Dropado => "Dropado",
         _ => s.ToString()
     };
