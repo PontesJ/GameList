@@ -15,10 +15,11 @@
         @foreach (var s in Enum.GetValues<GameStatus>())
         {
             var st = s;
-            var n = games.Count(g => g.Status == st);
+            // Zerado conta também os 100%; o chip "100%" filtra só os completos.
+            var n = st == GameStatus.Zerado ? games.Count(g => g.Status.IsZerado()) : games.Count(g => g.Status == st);
             if (n == 0 && statusFilter != st) continue;
             <button class="chip @(statusFilter == st ? "active" : "")" @onclick="() => statusFilter = st">
-                @st.Label() <span class="count">@n</span>
+                @(st == GameStatus.Completo ? "100%" : st.Label()) <span class="count">@n</span>
             </button>
         }
     </div>
@@ -121,7 +122,9 @@ else
         IEnumerable<Game> q = games;
         if (!string.IsNullOrWhiteSpace(search))
             q = q.Where(g => g.Title.Contains(search, StringComparison.OrdinalIgnoreCase));
-        if (statusFilter is not null)
+        if (statusFilter == GameStatus.Zerado)
+            q = q.Where(g => g.Status.IsZerado());
+        else if (statusFilter is not null)
             q = q.Where(g => g.Status == statusFilter);
         q = experienceFilter switch
         {

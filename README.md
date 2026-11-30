@@ -11,8 +11,9 @@ consulta o IGDB e a Steam diretamente.
 - **Busca com capa** pelo [IGDB](https://www.igdb.com/), mostrando só jogos principais (remakes,
   remasters e ports incluídos); DLCs e expansões aparecem marcando uma opção. Também dá pra
   adicionar só com o nome.
-- **Status pessoal:** Quero jogar, Jogando, Online, Pausado, Zerado, 100%, Jogado
-  (jogos sem fim, como Subway Surfers), Dropado.
+- **Status pessoal:** Quero jogar, Jogando, Online, Pausado, Zerado (com a opção
+  100%/platinado), Jogado (jogos sem fim, como Subway Surfers), Dropado. O filtro "Zerado"
+  inclui os 100%.
 - **Como conheço o jogo:** Joguei, Assisti, Joguei e assisti ou Ainda não. Para os assistidos,
   guarda quem jogou/onde assisti e se vi até o fim.
 - **Nota** de 0 a 10.

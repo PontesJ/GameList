@@ -43,10 +43,18 @@
         <button class="chip @(game.Status is null ? "active" : "")" @onclick="() => SetStatus(null)">—</button>
         @foreach (var s in Enum.GetValues<GameStatus>())
         {
+            if (s == GameStatus.Completo) continue;   // 100% é uma opção dentro de Zerado
             var st = s;
-            <button class="chip @(game.Status == st ? "active " + st.CssClass() : "")" @onclick="() => SetStatus(st)">@st.Label()</button>
+            var active = st == GameStatus.Zerado ? game.Status.IsZerado() : game.Status == st;
+            <button class="chip @(active ? "active " + st.CssClass() : "")" @onclick="() => SetStatus(st)">@st.Label()</button>
         }
     </div>
+    @if (game.Status.IsZerado())
+    {
+        <label class="check sub-check">
+            <input type="checkbox" checked="@(game.Status == GameStatus.Completo)" @onchange="SetCompleto" /> 100% (platinado)
+        </label>
+    }
 
     <h3>Nota</h3>
     <div class="chips rating">
@@ -321,7 +329,19 @@
 
     private void MarkDirty() { dirty = true; savedMsg = false; confirmDelete = false; }
 
-    private void SetStatus(GameStatus? s) { game!.Status = s; MarkDirty(); }
+    private void SetStatus(GameStatus? s)
+    {
+        // Tocar em "Zerado" num jogo 100% não tira o 100%.
+        if (s == GameStatus.Zerado && game!.Status == GameStatus.Completo) return;
+        game!.Status = s;
+        MarkDirty();
+    }
+
+    private void SetCompleto(ChangeEventArgs e)
+    {
+        game!.Status = e.Value is true ? GameStatus.Completo : GameStatus.Zerado;
+        MarkDirty();
+    }
 
     private void SetRating(int? n) { game!.Rating = n; MarkDirty(); }
 

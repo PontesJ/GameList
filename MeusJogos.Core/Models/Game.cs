@@ -8,7 +8,7 @@ public enum GameStatus
     Online,     // jogo online/contínuo, sem "zerar"
     Pausado,
     Zerado,
-    Completo,   // 100% / platinado
+    Completo,   // 100% / platinado — é um "Zerado" com 100% (filho de Zerado)
     Jogado,     // já joguei, mas o jogo não tem fim (ex.: Subway Surfers)
     Dropado
 }
@@ -128,7 +128,7 @@ public static class Labels
         GameStatus.Online => "Online",
         GameStatus.Pausado => "Pausado",
         GameStatus.Zerado => "Zerado",
-        GameStatus.Completo => "100%",
+        GameStatus.Completo => "Zerado 100%",
         GameStatus.Jogado => "Jogado",
         GameStatus.Dropado => "Dropado",
         _ => s.ToString()
@@ -142,6 +142,9 @@ public static class Labels
         Experience.Ambos => "Joguei e assisti",
         _ => e.ToString()
     };
+
+    /// <summary>Zerado inclui os 100% (Completo).</summary>
+    public static bool IsZerado(this GameStatus? s) => s is GameStatus.Zerado or GameStatus.Completo;
 
     public static string CssClass(this GameStatus s) => "st-" + s.ToString().ToLowerInvariant();
 }
