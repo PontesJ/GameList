@@ -62,7 +62,7 @@ else
                     }
                     <div class="card-meta">
                         @if (g.Rating is int r) { <span>⭐ @r</span> }
-                        @if (g.TotalHours > 0) { <span>⏱ @g.TotalHours.ToString("0.#")h</span> }
+                        @if (g.DisplayHours > 0) { <span>⏱ @g.DisplayHours.ToString("0.#")h</span> }
                         @if (g.AchievementProgress is var (u, t)) { <span>🏆 @u/@t</span> }
                     </div>
                 </div>
@@ -122,7 +122,7 @@ else
         return sort switch
         {
             "nome" => q.OrderBy(g => g.Title),
-            "horas" => q.OrderByDescending(g => g.TotalHours),
+            "horas" => q.OrderByDescending(g => g.DisplayHours),
             "nota" => q.OrderByDescending(g => g.Rating ?? -1).ThenBy(g => g.Title),
             _ => q.OrderByDescending(g => g.UpdatedAt)
         };

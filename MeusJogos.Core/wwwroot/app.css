@@ -97,7 +97,7 @@ h1:focus { outline: none; }
 .chip.active[class*="st-"] { background: var(--st); border-color: var(--st); }
 
 .badge {
-    display: inline-block; font-size: .75rem; font-weight: 600;
+    display: inline-block; align-self: flex-start; font-size: .75rem; font-weight: 600;
     padding: .1rem .5rem; border-radius: 999px;
     color: var(--st, var(--muted)); border: 1px solid var(--st, var(--border));
 }

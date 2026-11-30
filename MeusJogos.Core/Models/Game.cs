@@ -60,6 +60,13 @@ public class Game
     [System.Text.Json.Serialization.JsonIgnore]
     public decimal TotalHours => Playthroughs.Sum(p => p.Hours ?? 0);
 
+    /// <summary>
+    /// Horas exibidas na lista: as das jogatinas, se houver; senão, as da Steam.
+    /// (Não soma as duas pra não contar em dobro quem anota a jogatina da Steam também.)
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public decimal DisplayHours => TotalHours > 0 ? TotalHours : (SteamPlaytimeMinutes ?? 0) / 60m;
+
     [System.Text.Json.Serialization.JsonIgnore]
     public IEnumerable<string> PlayedPlatforms =>
         Playthroughs.Select(p => p.Platform).Where(p => !string.IsNullOrWhiteSpace(p)).Distinct()!;
