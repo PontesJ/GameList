@@ -1,0 +1,361 @@
+@page "/jogo/{Id:guid}"
+@inject GameStore Store
+@inject SteamService Steam
+@inject NavigationManager Nav
+
+@if (game is null)
+{
+    <p>Jogo não encontrado. <a href="">Voltar</a></p>
+    return;
+}
+
+<PageTitle>@game.Title</PageTitle>
+
+<a href="" class="back">← Voltar</a>
+
+<section class="game-header">
+    <div class="cover big">
+        @if (game.CoverUrl() is string url)
+        {
+            <img src="@url" alt="@game.Title" />
+        }
+        else
+        {
+            <div class="cover-placeholder">@game.Title</div>
+        }
+    </div>
+    <div class="game-header-info">
+        <input class="input title-input" @bind="game.Title" @bind:after="MarkDirty" />
+        <div class="muted small">
+            @game.ReleaseYear
+            @if (game.Genres.Count > 0) { <span> · @string.Join(", ", game.Genres)</span> }
+        </div>
+        @if (!string.IsNullOrWhiteSpace(game.Summary))
+        {
+            <details class="summary"><summary>Sinopse</summary><p>@game.Summary</p></details>
+        }
+    </div>
+</section>
+
+<section class="panel">
+    <h2>Status</h2>
+    <div class="chips">
+        <button class="chip @(game.Status is null ? "active" : "")" @onclick="() => SetStatus(null)">—</button>
+        @foreach (var s in Enum.GetValues<GameStatus>())
+        {
+            var st = s;
+            <button class="chip @(game.Status == st ? "active " + st.CssClass() : "")" @onclick="() => SetStatus(st)">@st.Label()</button>
+        }
+    </div>
+
+    <h3>Nota</h3>
+    <div class="chips rating">
+        <button class="chip @(game.Rating is null ? "active" : "")" @onclick="() => SetRating(null)">—</button>
+        @for (var i = 0; i <= 10; i++)
+        {
+            var n = i;
+            <button class="chip @(game.Rating == n ? "active" : "")" @onclick="() => SetRating(n)">@n</button>
+        }
+    </div>
+
+    <h3>Como conheço o jogo</h3>
+    <div class="chips">
+        @foreach (var e in Enum.GetValues<Experience>())
+        {
+            var ex = e;
+            <button class="chip @(game.Experience == ex ? "active" : "")" @onclick="() => SetExperience(ex)">@ex.Label()</button>
+        }
+    </div>
+
+    @if (game.Experience is Experience.Assisti or Experience.Ambos)
+    {
+        <div class="field">
+            <label>Quem jogou / onde assisti</label>
+            <input class="input" placeholder="ex.: amigo, canal X, live do fulano" @bind="game.WatchedFrom" @bind:after="MarkDirty" />
+        </div>
+        <label class="check">
+            <input type="checkbox" @bind="game.WatchedToEnd" @bind:after="MarkDirty" /> Assisti até o fim
+        </label>
+    }
+</section>
+
+<section class="panel">
+    <div class="panel-head">
+        <h2>Jogatinas</h2>
+        <button class="btn" @onclick="AddPlaythrough">+ Jogatina</button>
+    </div>
+    @if (game.Playthroughs.Count == 0)
+    {
+        <p class="muted small">Nenhuma ainda. Cada vez que jogar (ou rejogar) numa plataforma, adicione uma.</p>
+    }
+    @foreach (var p in game.Playthroughs)
+    {
+        var pt = p;
+        <div class="playthrough">
+            <div class="field platform-field">
+                <label>Plataforma</label>
+                <SuggestInput Placeholder="Digite ou escolha" Suggestions="PlatformSuggestions()" @bind-Value="pt.Platform" @bind-Value:after="MarkDirty" />
+            </div>
+            <div class="field small-field">
+                <label>Horas</label>
+                <input class="input" type="number" step="0.5" min="0" @bind="pt.Hours" @bind:after="MarkDirty" />
+            </div>
+            <div class="field">
+                <label>Início</label>
+                <input class="input" type="date" @bind="pt.StartDate" @bind:after="MarkDirty" />
+            </div>
+            <div class="field">
+                <label>Fim</label>
+                <input class="input" type="date" @bind="pt.EndDate" @bind:after="MarkDirty" />
+            </div>
+            <label class="check">
+                <input type="checkbox" @bind="pt.Finished" @bind:after="MarkDirty" /> Zerei nessa
+            </label>
+            <button class="btn btn-danger-ghost" @onclick="() => RemovePlaythrough(pt)">Remover</button>
+        </div>
+    }
+    @if (game.TotalHours > 0)
+    {
+        <p class="muted small">Total: @game.TotalHours.ToString("0.#")h</p>
+    }
+</section>
+
+<section class="panel">
+    <div class="panel-head">
+        <h2>Conquistas</h2>
+        @if (game.AchievementProgress is var (u, t))
+        {
+            <span class="muted">@u/@t (@(t == 0 ? 0 : u * 100 / t)%)</span>
+        }
+    </div>
+
+    @if (steamError is not null)
+    {
+        <p class="alert">@steamError</p>
+    }
+
+    @if (game.SteamAppId is null)
+    {
+        @if (!steamConfigured)
+        {
+            <p class="muted small">Steam não configurada (<a href="config">⚙ Configurações</a>). Dá pra preencher na mão abaixo.</p>
+        }
+        else if (owned is null)
+        {
+            <button class="btn" @onclick="LoadOwned" disabled="@steamBusy">@(steamBusy ? "Carregando..." : "Vincular a um jogo da Steam")</button>
+        }
+        else
+        {
+            <div class="row">
+                <Picker Title="Sua biblioteca Steam" Placeholder="Escolha o jogo..." Searchable="true" HighlightWhenSet="false"
+                        Class="grow" DefaultValue="0" Options="OwnedOptions()" @bind-Value="SelectedAppIdText" />
+                <button class="btn btn-primary" @onclick="LinkSteam" disabled="@(selectedAppId == 0 || steamBusy)">Vincular</button>
+            </div>
+        }
+
+        <div class="row manual">
+            <div class="field small-field">
+                <label>Desbloqueadas</label>
+                <input class="input" type="number" min="0" @bind="game.ManualAchievementsUnlocked" @bind:after="MarkDirty" />
+            </div>
+            <div class="field small-field">
+                <label>Total</label>
+                <input class="input" type="number" min="0" @bind="game.ManualAchievementsTotal" @bind:after="MarkDirty" />
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="row">
+            <span class="muted small">
+                Steam app @game.SteamAppId
+                @if (game.SteamPlaytimeMinutes is int m) { <span> · @((m / 60.0).ToString("0.#"))h na Steam</span> }
+                @if (game.AchievementsSyncedAt is DateTime d) { <span> · sincronizado em @d.ToString("dd/MM/yyyy HH:mm")</span> }
+            </span>
+        </div>
+        <div class="row">
+            <button class="btn btn-primary" @onclick="SyncAchievements" disabled="@steamBusy">@(steamBusy ? "Sincronizando..." : "Sincronizar conquistas")</button>
+            <button class="btn btn-danger-ghost" @onclick="UnlinkSteam">Desvincular</button>
+        </div>
+
+        @if (game.Achievements.Count > 0)
+        {
+            var (unlocked, total) = (game.Achievements.Count(a => a.Unlocked), game.Achievements.Count);
+            <div class="progress"><div class="progress-bar" style="width:@(unlocked * 100 / total)%"></div></div>
+
+            <label class="check">
+                <input type="checkbox" @bind="showLocked" /> Mostrar bloqueadas
+            </label>
+
+            <ul class="achievements">
+                @foreach (var a in game.Achievements
+                    .Where(a => showLocked || a.Unlocked)
+                    .OrderByDescending(a => a.Unlocked).ThenByDescending(a => a.UnlockedAt).ThenBy(a => a.Name))
+                {
+                    <li class="achievement @(a.Unlocked ? "" : "locked")">
+                        <img src="@(a.Unlocked ? a.IconUrl : a.IconGrayUrl ?? a.IconUrl)" alt="" loading="lazy" />
+                        <div>
+                            <strong>@a.Name</strong>
+                            <div class="muted small">
+                                @(a.Hidden && !a.Unlocked && string.IsNullOrEmpty(a.Description) ? "Conquista oculta" : a.Description)
+                            </div>
+                            @if (a.UnlockedAt is DateTime when)
+                            {
+                                <div class="muted small">Desbloqueada em @when.ToString("dd/MM/yyyy")</div>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    }
+</section>
+
+<div class="savebar @(dirty ? "show" : "")">
+    <button class="btn btn-danger-ghost" @onclick="Delete">@(confirmDelete ? "Confirmar exclusão" : "Excluir jogo")</button>
+    <span class="grow"></span>
+    @if (savedMsg) { <span class="muted small">Salvo ✓</span> }
+    <button class="btn btn-primary" @onclick="Save" disabled="@(!dirty)">Salvar</button>
+</div>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private Game? game;
+    private bool dirty;
+    private bool savedMsg;
+    private bool confirmDelete;
+
+    private List<SteamOwnedGame>? owned;
+    private int selectedAppId;
+    private bool steamBusy;
+    private string? steamError;
+    private bool showLocked = true;
+    private bool steamConfigured;
+
+    private static readonly string[] CommonPlatforms =
+        ["PC", "Steam", "Epic Games", "GOG", "PlayStation 5", "PlayStation 4", "PlayStation 3", "PlayStation 2", "PlayStation",
+         "Xbox Series X|S", "Xbox One", "Xbox 360", "Nintendo Switch", "Nintendo 3DS", "Wii", "Mobile", "Steam Deck"];
+
+    // Plataformas já usadas em qualquer jogo (inclui as digitadas à mão)
+    private List<string> usedPlatforms = [];
+
+    private string SelectedAppIdText
+    {
+        get => selectedAppId.ToString();
+        set => selectedAppId = int.TryParse(value, out var id) ? id : 0;
+    }
+
+    private List<PickerOption> OwnedOptions() =>
+        OrderedOwned().Select(o => new PickerOption(o.AppId.ToString(), o.Name, null,
+            $"{(o.PlaytimeMinutes / 60.0):0.#}h")).ToList();
+
+    protected override void OnParametersSet()
+    {
+        game = Store.Get(Id);
+        usedPlatforms = Store.GetAll().SelectMany(g => g.PlayedPlatforms).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    protected override async Task OnInitializedAsync() => steamConfigured = await Steam.IsConfiguredAsync();
+
+    private void MarkDirty() { dirty = true; savedMsg = false; confirmDelete = false; }
+
+    private void SetStatus(GameStatus? s) { game!.Status = s; MarkDirty(); }
+
+    private void SetRating(int? n) { game!.Rating = n; MarkDirty(); }
+
+    private void SetExperience(Experience e) { game!.Experience = e; MarkDirty(); }
+
+    private void AddPlaythrough()
+    {
+        game!.Playthroughs.Add(new Playthrough
+        {
+            Platform = game.Playthroughs.LastOrDefault()?.Platform ?? "",
+            StartDate = DateOnly.FromDateTime(DateTime.Today)
+        });
+        MarkDirty();
+    }
+
+    private void RemovePlaythrough(Playthrough p) { game!.Playthroughs.Remove(p); MarkDirty(); }
+
+    private IEnumerable<string> PlatformSuggestions() =>
+        usedPlatforms.Concat(CommonPlatforms).Concat(game!.IgdbPlatforms).Distinct(StringComparer.OrdinalIgnoreCase);
+
+    private void Save()
+    {
+        Store.Save(game!);
+        dirty = false;
+        savedMsg = true;
+    }
+
+    private void Delete()
+    {
+        if (!confirmDelete) { confirmDelete = true; return; }
+        Store.Delete(game!.Id);
+        Nav.NavigateTo("");
+    }
+
+    // ---------- Steam ----------
+    private async Task LoadOwned()
+    {
+        await RunSteam(async () =>
+        {
+            owned = await Steam.GetOwnedGamesAsync();
+            selectedAppId = OrderedOwned().FirstOrDefault(o => Normalize(o.Name) == Normalize(game!.Title))?.AppId ?? 0;
+        });
+    }
+
+    /// <summary>Jogos com nome parecido com o título aparecem primeiro.</summary>
+    private IEnumerable<SteamOwnedGame> OrderedOwned()
+    {
+        var t = Normalize(game!.Title);
+        return (owned ?? [])
+            .OrderByDescending(o => Normalize(o.Name) == t)
+            .ThenByDescending(o => Normalize(o.Name).Contains(t) || t.Contains(Normalize(o.Name)))
+            .ThenBy(o => o.Name);
+    }
+
+    private static string Normalize(string s) =>
+        new string(s.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+
+    private async Task LinkSteam()
+    {
+        var sel = owned?.FirstOrDefault(o => o.AppId == selectedAppId);
+        if (sel is null) return;
+        game!.SteamAppId = sel.AppId;
+        game.SteamPlaytimeMinutes = sel.PlaytimeMinutes;
+        await SyncAchievements();
+    }
+
+    private async Task SyncAchievements()
+    {
+        if (game!.SteamAppId is not int appId) return;
+        await RunSteam(async () =>
+        {
+            game.Achievements = await Steam.GetAchievementsAsync(appId);
+            game.AchievementsSyncedAt = DateTime.Now;
+            var match = (await Steam.GetOwnedGamesAsync()).FirstOrDefault(o => o.AppId == appId);
+            if (match is not null) game.SteamPlaytimeMinutes = match.PlaytimeMinutes;
+            Save();   // sincronizar já salva o jogo
+        });
+    }
+
+    private void UnlinkSteam()
+    {
+        game!.SteamAppId = null;
+        game.SteamPlaytimeMinutes = null;
+        game.Achievements = [];
+        game.AchievementsSyncedAt = null;
+        owned = null;
+        MarkDirty();
+    }
+
+    private async Task RunSteam(Func<Task> action)
+    {
+        steamError = null;
+        steamBusy = true;
+        try { await action(); }
+        catch (Exception ex) { steamError = ex.Message; }
+        finally { steamBusy = false; }
+    }
+}

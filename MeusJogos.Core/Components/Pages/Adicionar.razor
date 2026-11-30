@@ -1,0 +1,104 @@
+@page "/adicionar"
+@inject GameStore Store
+@inject IgdbService Igdb
+@inject NavigationManager Nav
+
+<PageTitle>Adicionar jogo</PageTitle>
+
+<h1>Adicionar jogo</h1>
+
+<form class="row" @onsubmit="Search">
+    <input class="input grow" placeholder="Nome do jogo..." @bind="term" autofocus />
+    <button class="btn btn-primary" type="submit" disabled="@loading">@(loading ? "Buscando..." : "Buscar")</button>
+</form>
+
+@if (!igdbConfigured)
+{
+    <p class="alert">O IGDB ainda não está configurado, então a busca com capa não funciona. Preencha as chaves em <a href="config">⚙ Configurações</a> ou adicione só com o nome.</p>
+}
+
+@if (error is not null)
+{
+    <p class="alert">@error</p>
+}
+
+@if (results is not null)
+{
+    @if (results.Count == 0)
+    {
+        <p class="muted">Nada encontrado.</p>
+    }
+    <ul class="results">
+        @foreach (var r in results)
+        {
+            var already = Store.ExistsIgdb(r.Id);
+            <li class="result">
+                <div class="thumb">
+                    @if (r.CoverUrl() is string url) { <img src="@url" alt="" loading="lazy" /> }
+                </div>
+                <div class="result-info">
+                    <strong>@r.Name</strong>
+                    <span class="muted small">@r.ReleaseYear @(r.Platforms.Count > 0 ? "· " + string.Join(", ", r.Platforms.Take(4)) : "")</span>
+                </div>
+                @if (already)
+                {
+                    <span class="muted small">Já está na lista</span>
+                }
+                else
+                {
+                    <button class="btn" @onclick="() => Add(r)">Adicionar</button>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@if (!string.IsNullOrWhiteSpace(term))
+{
+    <p class="muted small">
+        Não achou? <button class="link" @onclick="AddManual">Adicionar "@term" só com o nome</button>
+    </p>
+}
+
+@code {
+    private string term = "";
+    private bool loading;
+    private string? error;
+    private List<IgdbGame>? results;
+    private bool igdbConfigured = true;
+
+    protected override async Task OnInitializedAsync() => igdbConfigured = await Igdb.IsConfiguredAsync();
+
+    private async Task Search()
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(term) || !igdbConfigured) return;
+        loading = true;
+        try { results = await Igdb.SearchAsync(term); }
+        catch (Exception ex) { error = ex.Message; }
+        finally { loading = false; }
+    }
+
+    private void Add(IgdbGame r)
+    {
+        var game = new Game
+        {
+            Title = r.Name,
+            IgdbId = r.Id,
+            CoverImageId = r.CoverImageId,
+            ReleaseYear = r.ReleaseYear,
+            Summary = r.Summary,
+            Genres = r.Genres,
+            IgdbPlatforms = r.Platforms
+        };
+        Store.Save(game);
+        Nav.NavigateTo($"jogo/{game.Id}");
+    }
+
+    private void AddManual()
+    {
+        var game = new Game { Title = term.Trim() };
+        Store.Save(game);
+        Nav.NavigateTo($"jogo/{game.Id}");
+    }
+}

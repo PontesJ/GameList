@@ -1,0 +1,77 @@
+@* Seletor estilizado: um botão que abre uma lista por baixo da tela (bottom sheet).
+   Substitui o <select> nativo do Android. Uso: <Picker Title="..." Options="..." @bind-Value="campo" /> *@
+
+<button type="button" class="picker-btn @(IsActive ? "active" : "") @Class" @onclick="Open">
+    <span class="picker-text">@ButtonText</span>
+    <span class="picker-caret">▾</span>
+</button>
+
+<div class="sheet-root @(open ? "open" : "")" aria-hidden="@(!open)">
+    <div class="sheet-backdrop" @onclick="Close"></div>
+    <div class="sheet" role="dialog">
+        <div class="sheet-handle"></div>
+        <div class="sheet-title">@Title</div>
+        @if (Searchable)
+        {
+            <input class="input sheet-search" placeholder="Buscar..." @bind="search" @bind:event="oninput" />
+        }
+        <ul class="sheet-list">
+            @foreach (var o in Visible())
+            {
+                var opt = o;
+                <li>
+                    <button type="button" class="sheet-item @(opt.Value == Value ? "selected" : "")" @onclick="() => Select(opt.Value)">
+                        <span>@opt.Label</span>
+                        @if (opt.Hint is not null) { <span class="muted small">@opt.Hint</span> }
+                        @if (opt.Value == Value) { <span class="check-mark">✓</span> }
+                    </button>
+                </li>
+            }
+            @if (!Visible().Any())
+            {
+                <li class="muted small sheet-empty">Nada encontrado.</li>
+            }
+        </ul>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<PickerOption> Options { get; set; } = [];
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>Texto do botão quando o valor é o "neutro" (DefaultValue).</summary>
+    [Parameter] public string? Placeholder { get; set; }
+    /// <summary>Valor considerado "sem filtro". Com outro valor, o botão fica destacado.</summary>
+    [Parameter] public string DefaultValue { get; set; } = "";
+    [Parameter] public bool HighlightWhenSet { get; set; } = true;
+    [Parameter] public bool Searchable { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    private bool open;
+    private string search = "";
+
+    private PickerOption? Selected => Options.FirstOrDefault(o => o.Value == Value);
+    private bool IsActive => HighlightWhenSet && Value != DefaultValue;
+
+    private string ButtonText =>
+        Value == DefaultValue && Placeholder is not null
+            ? Placeholder
+            : Selected?.ShortLabel ?? Selected?.Label ?? Placeholder ?? "Escolher";
+
+    private IEnumerable<PickerOption> Visible() =>
+        string.IsNullOrWhiteSpace(search)
+            ? Options
+            : Options.Where(o => o.Label.Contains(search, StringComparison.OrdinalIgnoreCase));
+
+    private void Open() { search = ""; open = true; }
+    private void Close() => open = false;
+
+    private async Task Select(string value)
+    {
+        open = false;
+        Value = value;
+        await ValueChanged.InvokeAsync(value);
+    }
+}

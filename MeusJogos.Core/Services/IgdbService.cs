@@ -1,0 +1,103 @@
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json.Serialization;
+
+namespace MeusJogos.Services;
+
+public record IgdbGame(int Id, string Name, string? CoverImageId, int? ReleaseYear,
+    string? Summary, List<string> Genres, List<string> Platforms)
+{
+    public string? CoverUrl(string size = "cover_small") =>
+        CoverImageId is null ? null : $"https://images.igdb.com/igdb/image/upload/t_{size}/{CoverImageId}.jpg";
+}
+
+/// <summary>
+/// Busca no IGDB. Precisa de Client ID/Secret de um app na Twitch (dev.twitch.tv).
+/// O token (client_credentials) fica em memória e é renovado quando expira.
+/// Singleton.
+/// </summary>
+public class IgdbService(HttpClient http, ISettingsStore settings)
+{
+    private HttpClient Http => http;
+    private readonly SemaphoreSlim _tokenLock = new(1, 1);
+    private string? _token;
+    private string? _tokenClientId;
+    private DateTime _tokenExpires;
+
+    public async Task<bool> IsConfiguredAsync() => (await settings.GetAsync()).IgdbConfigured;
+
+    public async Task<List<IgdbGame>> SearchAsync(string term, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(term)) return [];
+        var safe = term.Replace("\\", "").Replace("\"", "");
+        var body = $"search \"{safe}\"; fields name, cover.image_id, first_release_date, summary, genres.name, platforms.name; limit 20;";
+
+        var cfg = await settings.GetAsync();
+        var token = await GetTokenAsync(cfg, ct);
+        using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.igdb.com/v4/games")
+        {
+            Content = new StringContent(body, Encoding.UTF8, "text/plain")
+        };
+        req.Headers.Add("Client-ID", cfg.IgdbClientId);
+        req.Headers.Authorization = new("Bearer", token);
+
+        using var resp = await Http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode)
+            throw new InvalidOperationException($"IGDB respondeu {(int)resp.StatusCode}: {await resp.Content.ReadAsStringAsync(ct)}");
+
+        var raw = await resp.Content.ReadFromJsonAsync<List<RawGame>>(ct) ?? [];
+        return raw.Select(r => new IgdbGame(
+            r.Id,
+            r.Name ?? "(sem nome)",
+            r.Cover?.ImageId,
+            r.FirstReleaseDate is long ts ? DateTimeOffset.FromUnixTimeSeconds(ts).Year : null,
+            r.Summary,
+            r.Genres?.Select(g => g.Name).OfType<string>().ToList() ?? [],
+            r.Platforms?.Select(p => p.Name).OfType<string>().ToList() ?? []
+        )).ToList();
+    }
+
+    private async Task<string> GetTokenAsync(AppSettings cfg, CancellationToken ct)
+    {
+        if (!cfg.IgdbConfigured)
+            throw new InvalidOperationException("Preencha o Client ID e o Client Secret do IGDB nas configurações (⚙).");
+
+        await _tokenLock.WaitAsync(ct);
+        try
+        {
+            // Se trocou o Client ID nas configurações, pede token novo.
+            if (_token is not null && _tokenClientId == cfg.IgdbClientId && DateTime.UtcNow < _tokenExpires) return _token;
+
+            var url = "https://id.twitch.tv/oauth2/token" +
+                      $"?client_id={Uri.EscapeDataString(cfg.IgdbClientId)}" +
+                      $"&client_secret={Uri.EscapeDataString(cfg.IgdbClientSecret)}" +
+                      "&grant_type=client_credentials";
+            using var resp = await Http.PostAsync(url, null, ct);
+            if (!resp.IsSuccessStatusCode)
+                throw new InvalidOperationException($"Falha ao obter token da Twitch ({(int)resp.StatusCode}). Confira o Client ID/Secret.");
+
+            var tok = await resp.Content.ReadFromJsonAsync<TokenResponse>(ct)
+                      ?? throw new InvalidOperationException("Resposta de token vazia.");
+            _token = tok.AccessToken;
+            _tokenClientId = cfg.IgdbClientId;
+            _tokenExpires = DateTime.UtcNow.AddSeconds(tok.ExpiresIn - 300);
+            return _token;
+        }
+        finally { _tokenLock.Release(); }
+    }
+
+    private record TokenResponse(
+        [property: JsonPropertyName("access_token")] string AccessToken,
+        [property: JsonPropertyName("expires_in")] long ExpiresIn);
+
+    private record Named([property: JsonPropertyName("name")] string? Name);
+    private record Cover([property: JsonPropertyName("image_id")] string? ImageId);
+    private record RawGame(
+        [property: JsonPropertyName("id")] int Id,
+        [property: JsonPropertyName("name")] string? Name,
+        [property: JsonPropertyName("cover")] Cover? Cover,
+        [property: JsonPropertyName("first_release_date")] long? FirstReleaseDate,
+        [property: JsonPropertyName("summary")] string? Summary,
+        [property: JsonPropertyName("genres")] List<Named>? Genres,
+        [property: JsonPropertyName("platforms")] List<Named>? Platforms);
+}

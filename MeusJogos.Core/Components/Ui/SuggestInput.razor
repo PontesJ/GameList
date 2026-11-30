@@ -1,0 +1,56 @@
+@* Campo de texto livre com sugestões em chips enquanto está focado.
+   Dá pra digitar qualquer coisa (ex.: Epic Games, GOG) ou tocar numa sugestão. *@
+
+<div class="suggest">
+    <input class="input" placeholder="@Placeholder" value="@Value"
+           @oninput="OnInput" @onfocus="() => focused = true" @onfocusout="OnBlur" />
+    @if (focused)
+    {
+        var items = Matches().ToList();
+        @if (items.Count > 0)
+        {
+            <div class="suggest-chips">
+                @foreach (var s in items)
+                {
+                    var sug = s;
+                    <button type="button" class="chip" @onclick="() => Pick(sug)">@sug</button>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public IEnumerable<string> Suggestions { get; set; } = [];
+    [Parameter] public string? Placeholder { get; set; }
+
+    private bool focused;
+
+    private IEnumerable<string> Matches() =>
+        Suggestions
+            .Where(s => !string.Equals(s, Value, StringComparison.OrdinalIgnoreCase))
+            .Where(s => string.IsNullOrWhiteSpace(Value) || s.Contains(Value.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Take(20);
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        Value = e.Value?.ToString() ?? "";
+        await ValueChanged.InvokeAsync(Value);
+    }
+
+    private async Task Pick(string s)
+    {
+        Value = s;
+        focused = false;
+        await ValueChanged.InvokeAsync(s);
+    }
+
+    private async Task OnBlur()
+    {
+        // Espera um pouco pra o toque no chip ser processado antes de esconder as sugestões.
+        await Task.Delay(200);
+        focused = false;
+    }
+}

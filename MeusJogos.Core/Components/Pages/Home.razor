@@ -1,0 +1,138 @@
+﻿@page "/"
+@inject GameStore Store
+
+<PageTitle>Meus Jogos</PageTitle>
+
+<div class="filters">
+    <input class="input" placeholder="Filtrar pelo nome..." @bind="search" @bind:event="oninput" />
+
+    <div class="chips">
+        <button class="chip @(statusFilter is null ? "active" : "")" @onclick="() => statusFilter = null">
+            Todos <span class="count">@games.Count</span>
+        </button>
+        @foreach (var s in Enum.GetValues<GameStatus>())
+        {
+            var st = s;
+            var n = games.Count(g => g.Status == st);
+            if (n == 0 && statusFilter != st) continue;
+            <button class="chip @(statusFilter == st ? "active" : "")" @onclick="() => statusFilter = st">
+                @st.Label() <span class="count">@n</span>
+            </button>
+        }
+    </div>
+
+    <div class="picker-row">
+        <Picker Title="Joguei / assisti" Placeholder="Joguei/assisti" Options="experienceOptions" @bind-Value="experienceFilter" />
+        <Picker Title="Plataforma" Placeholder="Plataforma" Options="PlatformOptions()" @bind-Value="platformFilter" />
+        <Picker Title="Ordenar por" Options="sortOptions" @bind-Value="sort" DefaultValue="recentes" HighlightWhenSet="false" />
+    </div>
+</div>
+
+@if (games.Count == 0)
+{
+    <div class="empty">
+        <p>Nenhum jogo ainda.</p>
+        <a href="adicionar" class="btn btn-primary">Adicionar o primeiro</a>
+    </div>
+}
+else
+{
+    var list = Filtered().ToList();
+    <p class="muted small">@list.Count jogo(s)</p>
+    <div class="grid">
+        @foreach (var g in list)
+        {
+            <a class="card" href="jogo/@g.Id">
+                <div class="cover">
+                    @if (g.CoverUrl() is string url)
+                    {
+                        <img src="@url" alt="@g.Title" loading="lazy" />
+                    }
+                    else
+                    {
+                        <div class="cover-placeholder">@g.Title</div>
+                    }
+                    <span class="exp-badge" title="@g.Experience.Label()">@ExpIcon(g.Experience)</span>
+                </div>
+                <div class="card-body">
+                    <div class="card-title">@g.Title</div>
+                    @if (g.Status is GameStatus s)
+                    {
+                        <span class="badge @s.CssClass()">@s.Label()</span>
+                    }
+                    <div class="card-meta">
+                        @if (g.Rating is int r) { <span>⭐ @r</span> }
+                        @if (g.TotalHours > 0) { <span>⏱ @g.TotalHours.ToString("0.#")h</span> }
+                        @if (g.AchievementProgress is var (u, t)) { <span>🏆 @u/@t</span> }
+                    </div>
+                </div>
+            </a>
+        }
+    </div>
+}
+
+@code {
+    private List<Game> games = [];
+    private string search = "";
+    private GameStatus? statusFilter;
+    private string experienceFilter = "";
+    private string platformFilter = "";
+    private string sort = "recentes";
+
+    private static readonly List<PickerOption> experienceOptions =
+    [
+        new("", "Todos"),
+        new("jogado", "🎮 Joguei (inclui joguei e assisti)", "🎮 Joguei"),
+        new("assistido", "👀 Assisti (inclui joguei e assisti)", "👀 Assisti"),
+        new(nameof(Experience.Assisti), "👀 Só assisti", "👀 Só assisti"),
+        new(nameof(Experience.Nenhuma), "Ainda não joguei nem assisti", "Ainda não"),
+    ];
+
+    private static readonly List<PickerOption> sortOptions =
+    [
+        new("recentes", "Recentes", "↕ Recentes"),
+        new("nome", "Nome", "↕ Nome"),
+        new("horas", "Mais horas", "↕ Horas"),
+        new("nota", "Maior nota", "↕ Nota"),
+    ];
+
+    private List<PickerOption> PlatformOptions() =>
+        [new("", "Todas"), .. games.SelectMany(g => g.PlayedPlatforms).Distinct().Order().Select(p => new PickerOption(p, p))];
+
+    protected override void OnInitialized() => games = Store.GetAll();
+
+    private IEnumerable<Game> Filtered()
+    {
+        IEnumerable<Game> q = games;
+        if (!string.IsNullOrWhiteSpace(search))
+            q = q.Where(g => g.Title.Contains(search, StringComparison.OrdinalIgnoreCase));
+        if (statusFilter is not null)
+            q = q.Where(g => g.Status == statusFilter);
+        q = experienceFilter switch
+        {
+            "" => q,
+            "jogado" => q.Where(g => g.Experience is Experience.Joguei or Experience.Ambos),
+            "assistido" => q.Where(g => g.Experience is Experience.Assisti or Experience.Ambos),
+            var e when Enum.TryParse<Experience>(e, out var exp) => q.Where(g => g.Experience == exp),
+            _ => q
+        };
+        if (!string.IsNullOrEmpty(platformFilter))
+            q = q.Where(g => g.PlayedPlatforms.Contains(platformFilter));
+
+        return sort switch
+        {
+            "nome" => q.OrderBy(g => g.Title),
+            "horas" => q.OrderByDescending(g => g.TotalHours),
+            "nota" => q.OrderByDescending(g => g.Rating ?? -1).ThenBy(g => g.Title),
+            _ => q.OrderByDescending(g => g.UpdatedAt)
+        };
+    }
+
+    private static string ExpIcon(Experience e) => e switch
+    {
+        Experience.Joguei => "🎮",
+        Experience.Assisti => "👀",
+        Experience.Ambos => "🎮👀",
+        _ => ""
+    };
+}

@@ -1,0 +1,137 @@
+@page "/config"
+@inject ISettingsStore SettingsStore
+@inject IFileExchange Files
+@inject GameStore Store
+
+<a href="" class="back">← Voltar</a>
+<h1>Configurações</h1>
+
+<section class="panel">
+    <h2>Backup</h2>
+    <p class="muted small">
+        Os dados ficam só neste celular. Exporte de vez em quando e salve no Drive
+        (ou onde preferir) pra não perder nada se trocar ou perder o aparelho.
+    </p>
+
+    @if (backupMsg is not null)
+    {
+        <p class="@(backupError ? "alert" : "ok")">@backupMsg</p>
+    }
+
+    <div class="row">
+        <button class="btn btn-primary" @onclick="Export" disabled="@busy">Exportar (@Store.Count jogos)</button>
+        <button class="btn" @onclick="PickImport" disabled="@busy">Importar backup</button>
+    </div>
+
+    @if (pendingImport is not null)
+    {
+        <div class="confirm">
+            <p>
+                O arquivo tem <strong>@pendingImport.Count jogo(s)</strong>.
+                Importar vai <strong>substituir</strong> os @Store.Count jogo(s) atuais.
+                (Os atuais ficam guardados numa cópia de segurança dentro do app.)
+            </p>
+            <div class="row">
+                <button class="btn btn-primary" @onclick="ConfirmImport">Substituir</button>
+                <button class="btn" @onclick="() => pendingImport = null">Cancelar</button>
+            </div>
+        </div>
+    }
+</section>
+
+<section class="panel">
+    <h2>IGDB (busca e capas)</h2>
+    <p class="muted small">Crie um app em <a href="https://dev.twitch.tv/console" target="_blank">dev.twitch.tv/console</a> e copie o Client ID e o Client Secret.</p>
+    <div class="field">
+        <label>Client ID</label>
+        <input class="input" @bind="igdbClientId" autocomplete="off" />
+    </div>
+    <div class="field">
+        <label>Client Secret</label>
+        <input class="input" type="password" @bind="igdbClientSecret" autocomplete="off" />
+    </div>
+</section>
+
+<section class="panel">
+    <h2>Steam (conquistas)</h2>
+    <p class="muted small">
+        API key em <a href="https://steamcommunity.com/dev/apikey" target="_blank">steamcommunity.com/dev/apikey</a>.
+        O SteamID64 tem 17 dígitos (começa com 7656119...). No perfil da Steam, deixe
+        <em>Detalhes do jogo</em> como público.
+    </p>
+    <div class="field">
+        <label>API key</label>
+        <input class="input" type="password" @bind="steamApiKey" autocomplete="off" />
+    </div>
+    <div class="field">
+        <label>SteamID64</label>
+        <input class="input" inputmode="numeric" @bind="steamId" autocomplete="off" />
+    </div>
+</section>
+
+<div class="savebar show">
+    <span class="grow"></span>
+    @if (savedMsg) { <span class="muted small">Salvo ✓</span> }
+    <button class="btn btn-primary" @onclick="SaveSettings">Salvar chaves</button>
+</div>
+
+@code {
+    private string igdbClientId = "", igdbClientSecret = "", steamApiKey = "", steamId = "";
+    private bool savedMsg;
+
+    private bool busy;
+    private string? backupMsg;
+    private bool backupError;
+    private List<Game>? pendingImport;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var s = await SettingsStore.GetAsync();
+        (igdbClientId, igdbClientSecret, steamApiKey, steamId) = (s.IgdbClientId, s.IgdbClientSecret, s.SteamApiKey, s.SteamId);
+    }
+
+    private async Task SaveSettings()
+    {
+        await SettingsStore.SaveAsync(new AppSettings(
+            igdbClientId.Trim(), igdbClientSecret.Trim(), steamApiKey.Trim(), steamId.Trim()));
+        savedMsg = true;
+    }
+
+    private async Task Export()
+    {
+        await RunBackup(async () =>
+        {
+            var name = $"meusjogos-backup-{DateTime.Now:yyyy-MM-dd}.json";
+            await Files.ShareTextFileAsync(name, Store.ExportJson());
+        });
+    }
+
+    private async Task PickImport()
+    {
+        pendingImport = null;
+        await RunBackup(async () =>
+        {
+            var json = await Files.PickTextFileAsync();
+            if (json is null) return;   // cancelou
+            pendingImport = GameStore.ParseBackup(json);
+        });
+    }
+
+    private void ConfirmImport()
+    {
+        if (pendingImport is null) return;
+        Store.ReplaceAll(pendingImport);
+        backupMsg = $"{pendingImport.Count} jogo(s) importado(s).";
+        backupError = false;
+        pendingImport = null;
+    }
+
+    private async Task RunBackup(Func<Task> action)
+    {
+        backupMsg = null;
+        busy = true;
+        try { await action(); }
+        catch (Exception ex) { backupMsg = ex.Message; backupError = true; }
+        finally { busy = false; }
+    }
+}
