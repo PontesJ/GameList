@@ -1,0 +1,59 @@
+@* Duração em horas + minutos. Guarda o valor em horas decimais (ex.: 12h30 = 12.5).
+   Minutos acima de 59 viram horas (90 min -> 1h 30min). *@
+
+<div class="duration">
+    <div class="duration-part">
+        <input class="input" type="number" inputmode="numeric" min="0" placeholder="0"
+               value="@hoursText" @onchange="e => Changed(e, isHours: true)" />
+        <span class="duration-unit">h</span>
+    </div>
+    <div class="duration-part">
+        <input class="input" type="number" inputmode="numeric" min="0" max="59" placeholder="0"
+               value="@minutesText" @onchange="e => Changed(e, isHours: false)" />
+        <span class="duration-unit">min</span>
+    </div>
+</div>
+
+@code {
+    [Parameter] public decimal? Value { get; set; }
+    [Parameter] public EventCallback<decimal?> ValueChanged { get; set; }
+
+    private string hoursText = "";
+    private string minutesText = "";
+    private decimal? lastValue;
+    private bool initialized;
+
+    protected override void OnParametersSet()
+    {
+        if (initialized && Value == lastValue) return;
+        initialized = true;
+        lastValue = Value;
+        (hoursText, minutesText) = Split(Value);
+    }
+
+    private async Task Changed(ChangeEventArgs e, bool isHours)
+    {
+        if (isHours) hoursText = e.Value?.ToString() ?? "";
+        else minutesText = e.Value?.ToString() ?? "";
+
+        var h = ParseNonNegative(hoursText);
+        var m = ParseNonNegative(minutesText);
+
+        decimal? value = h is null && m is null ? null : (h ?? 0) + (m ?? 0) / 60m;
+        (hoursText, minutesText) = Split(value);   // normaliza (ex.: 90 min -> 1h 30min)
+
+        lastValue = value;
+        Value = value;
+        await ValueChanged.InvokeAsync(value);
+    }
+
+    private static int? ParseNonNegative(string s) =>
+        int.TryParse(s, out var n) ? Math.Max(n, 0) : null;
+
+    private static (string Hours, string Minutes) Split(decimal? value)
+    {
+        if (value is not decimal v) return ("", "");
+        var totalMinutes = (int)Math.Round(v * 60m);
+        return ((totalMinutes / 60).ToString(), (totalMinutes % 60).ToString());
+    }
+}

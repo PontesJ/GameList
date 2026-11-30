@@ -96,9 +96,9 @@
                 <label>Plataforma</label>
                 <SuggestInput Placeholder="Digite ou escolha" Suggestions="PlatformSuggestions()" @bind-Value="pt.Platform" @bind-Value:after="MarkDirty" />
             </div>
-            <div class="field small-field">
-                <label>Horas</label>
-                <input class="input" type="number" step="0.5" min="0" @bind="pt.Hours" @bind:after="MarkDirty" />
+            <div class="field duration-field">
+                <label>Tempo jogado</label>
+                <DurationInput @bind-Value="pt.Hours" @bind-Value:after="MarkDirty" />
             </div>
             <div class="field">
                 <label>Início</label>
