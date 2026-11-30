@@ -189,6 +189,15 @@
                             </li>
                         }
                     </ul>
+
+                    <p class="muted small">
+                        Não apareceu? Jogos removidos da loja (como o Crysis original) não saem na busca.
+                        Informe o AppID - dá pra achar pesquisando o jogo no <a href="https://steamdb.info" target="_blank">SteamDB</a>.
+                    </p>
+                    <div class="row">
+                        <input class="input grow" inputmode="numeric" placeholder="AppID" @bind="manualAppId" @bind:event="oninput" />
+                        <button class="btn" @onclick="LinkManual" disabled="@(steamBusy || ManualAppIdValue is null)">Vincular</button>
+                    </div>
                 }
             }
         }
@@ -276,6 +285,8 @@
     private bool storeSearchOpen;
     private string storeTerm = "";
     private List<SteamStoreResult>? storeResults;
+    private string manualAppId = "";
+    private int? ManualAppIdValue => int.TryParse(manualAppId.Trim(), out var id) && id > 0 ? id : null;
 
     private static readonly string[] CommonPlatforms =
         ["PC", "Steam", "Epic Games", "GOG", "PlayStation 5", "PlayStation 4", "PlayStation 3", "PlayStation 2", "PlayStation",
@@ -378,6 +389,13 @@
         storeResults = null;
         await SyncAchievements();
         if (steamError is not null) { game.SteamAppId = null; game.SteamPlaytimeMinutes = null; }   // não deu: volta a ficar sem vínculo
+    }
+
+    private async Task LinkManual()
+    {
+        if (ManualAppIdValue is not int appId) return;
+        manualAppId = "";
+        await LinkSteamApp(appId, null);
     }
 
     private void OpenStoreSearch()
