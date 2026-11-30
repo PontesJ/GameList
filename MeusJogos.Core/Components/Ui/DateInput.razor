@@ -1,0 +1,121 @@
+@* Campo de data em DD/MM/AAAA: dá pra digitar (as barras entram sozinhas) ou escolher no calendário.
+   Substitui o <input type="date"> nativo, que segue o formato do idioma do sistema. *@
+@using System.Globalization
+
+<div class="date-input">
+    <input class="input @(invalid ? "invalid" : "")" inputmode="numeric" placeholder="DD/MM/AAAA" maxlength="10"
+           value="@text" @oninput="OnInput" />
+    <button type="button" class="btn date-btn" title="Abrir calendário" @onclick="OpenCalendar">📅</button>
+</div>
+
+<div class="sheet-root @(open ? "open" : "")" aria-hidden="@(!open)">
+    <div class="sheet-backdrop" @onclick="() => open = false"></div>
+    <div class="sheet" role="dialog">
+        <div class="sheet-handle"></div>
+        <div class="cal-head">
+            <button type="button" class="btn cal-nav" @onclick="() => view = view.AddMonths(-1)">‹</button>
+            <div class="cal-title">@Months[view.Month - 1] de @view.Year</div>
+            <button type="button" class="btn cal-nav" @onclick="() => view = view.AddMonths(1)">›</button>
+        </div>
+        <div class="cal-grid">
+            @foreach (var w in WeekDays)
+            {
+                <div class="cal-wd">@w</div>
+            }
+            @for (var i = 0; i < (int)view.DayOfWeek; i++)
+            {
+                <div></div>
+            }
+            @for (var d = 1; d <= DateTime.DaysInMonth(view.Year, view.Month); d++)
+            {
+                var day = new DateOnly(view.Year, view.Month, d);
+                <button type="button" class="cal-day @(day == Value ? "selected" : "") @(day == Today ? "today" : "")"
+                        @onclick="() => Choose(day)">@d</button>
+            }
+        </div>
+        <div class="row cal-actions">
+            <button type="button" class="btn" @onclick="() => Choose(Today)">Hoje</button>
+            <button type="button" class="btn btn-danger-ghost" @onclick="() => Choose(null)">Limpar</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public DateOnly? Value { get; set; }
+    [Parameter] public EventCallback<DateOnly?> ValueChanged { get; set; }
+
+    private static readonly string[] Months =
+        ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+         "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+    private static readonly string[] WeekDays = ["D", "S", "T", "Q", "Q", "S", "S"];
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
+
+    private string text = "";
+    private bool invalid;
+    private bool open;
+    private DateOnly view = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateOnly? lastValue;
+    private bool initialized;
+
+    protected override void OnParametersSet()
+    {
+        // Só reescreve o texto quando o valor mudou de fora (não enquanto a pessoa digita).
+        if (!initialized || Value != lastValue)
+        {
+            text = Format(Value);
+            invalid = false;
+            lastValue = Value;
+            initialized = true;
+        }
+    }
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        var digits = new string((e.Value?.ToString() ?? "").Where(char.IsDigit).Take(8).ToArray());
+        text = digits.Length switch
+        {
+            <= 2 => digits,
+            <= 4 => $"{digits[..2]}/{digits[2..]}",
+            _ => $"{digits[..2]}/{digits[2..4]}/{digits[4..]}"
+        };
+
+        if (digits.Length == 0)
+        {
+            invalid = false;
+            await SetValue(null);
+        }
+        else if (digits.Length == 8)
+        {
+            invalid = !DateOnly.TryParseExact(text, "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d);
+            if (!invalid) await SetValue(d);
+        }
+        else
+        {
+            invalid = false;   // ainda digitando
+        }
+    }
+
+    private void OpenCalendar()
+    {
+        var baseDate = Value ?? Today;
+        view = new DateOnly(baseDate.Year, baseDate.Month, 1);
+        open = true;
+    }
+
+    private async Task Choose(DateOnly? d)
+    {
+        open = false;
+        text = Format(d);
+        invalid = false;
+        await SetValue(d);
+    }
+
+    private async Task SetValue(DateOnly? d)
+    {
+        lastValue = d;
+        Value = d;
+        await ValueChanged.InvokeAsync(d);
+    }
+
+    private static string Format(DateOnly? d) => d?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "";
+}

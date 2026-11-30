@@ -5,6 +5,7 @@ using MeusJogos.Models;
 namespace MeusJogos.Services;
 
 public record SteamOwnedGame(int AppId, string Name, int PlaytimeMinutes);
+public record SteamStoreResult(int AppId, string Name, string? ImageUrl);
 
 /// <summary>
 /// Steam Web API. Pré-requisitos: API key (steamcommunity.com/dev/apikey) e o
@@ -43,6 +44,21 @@ public class SteamService(HttpClient http, ISettingsStore settings)
         _ownedCacheSteamId = cfg.SteamId;
         _ownedCacheAt = DateTime.UtcNow;
         return _ownedCache;
+    }
+
+    /// <summary>
+    /// Busca na loja da Steam pelo nome. Serve pra vincular jogos que não estão na biblioteca
+    /// (ex.: jogados pela Família Steam). Não precisa de API key.
+    /// </summary>
+    public async Task<List<SteamStoreResult>> SearchStoreAsync(string term, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(term)) return [];
+        var url = $"https://store.steampowered.com/api/storesearch/?term={Uri.EscapeDataString(term.Trim())}&l=brazilian&cc=BR";
+        var data = await GetJsonAsync<StoreSearchEnvelope>(url, ct);
+        return (data?.Items ?? [])
+            .Where(i => i.Type is null or "app")
+            .Select(i => new SteamStoreResult(i.Id, i.Name ?? $"App {i.Id}", i.TinyImage))
+            .ToList();
     }
 
     /// <summary>Junta o schema (nome, descrição, ícone) com o progresso do jogador.</summary>
@@ -109,6 +125,13 @@ public class SteamService(HttpClient http, ISettingsStore settings)
         [property: JsonPropertyName("appid")] int AppId,
         [property: JsonPropertyName("name")] string? Name,
         [property: JsonPropertyName("playtime_forever")] int PlaytimeForever);
+
+    private record StoreSearchEnvelope([property: JsonPropertyName("items")] List<StoreSearchItem>? Items);
+    private record StoreSearchItem(
+        [property: JsonPropertyName("id")] int Id,
+        [property: JsonPropertyName("type")] string? Type,
+        [property: JsonPropertyName("name")] string? Name,
+        [property: JsonPropertyName("tiny_image")] string? TinyImage);
 
     private record SchemaEnvelope([property: JsonPropertyName("game")] SchemaGame? Game);
     private record SchemaGame([property: JsonPropertyName("availableGameStats")] SchemaStats? AvailableGameStats);

@@ -102,11 +102,11 @@
             </div>
             <div class="field">
                 <label>Início</label>
-                <input class="input" type="date" @bind="pt.StartDate" @bind:after="MarkDirty" />
+                <DateInput @bind-Value="pt.StartDate" @bind-Value:after="MarkDirty" />
             </div>
             <div class="field">
                 <label>Fim</label>
-                <input class="input" type="date" @bind="pt.EndDate" @bind:after="MarkDirty" />
+                <DateInput @bind-Value="pt.EndDate" @bind-Value:after="MarkDirty" />
             </div>
             <label class="check">
                 <input type="checkbox" @bind="pt.Finished" @bind:after="MarkDirty" /> Zerei nessa
@@ -151,6 +151,46 @@
                         Class="grow" DefaultValue="0" Options="OwnedOptions()" @bind-Value="SelectedAppIdText" />
                 <button class="btn btn-primary" @onclick="LinkSteam" disabled="@(selectedAppId == 0 || steamBusy)">Vincular</button>
             </div>
+        }
+
+        @if (steamConfigured)
+        {
+            @if (!storeSearchOpen)
+            {
+                <p class="muted small">
+                    Jogou pela Família Steam? <button class="link" @onclick="OpenStoreSearch">Buscar o jogo na loja da Steam</button>
+                </p>
+            }
+            else
+            {
+                <form class="row" @onsubmit="SearchStore">
+                    <input class="input grow" placeholder="Nome do jogo na Steam" @bind="storeTerm" />
+                    <button class="btn" type="submit" disabled="@steamBusy">Buscar</button>
+                </form>
+                @if (storeResults is not null)
+                {
+                    @if (storeResults.Count == 0)
+                    {
+                        <p class="muted small">Nada encontrado na loja.</p>
+                    }
+                    <ul class="results">
+                        @foreach (var r in storeResults)
+                        {
+                            var res = r;
+                            <li class="result">
+                                <div class="thumb wide">
+                                    @if (res.ImageUrl is not null) { <img src="@res.ImageUrl" alt="" loading="lazy" /> }
+                                </div>
+                                <div class="result-info">
+                                    <strong>@res.Name</strong>
+                                    <span class="muted small">App @res.AppId</span>
+                                </div>
+                                <button class="btn" @onclick="() => LinkSteamApp(res.AppId, null)" disabled="@steamBusy">Vincular</button>
+                            </li>
+                        }
+                    </ul>
+                }
+            }
         }
 
         <div class="row manual">
@@ -232,6 +272,10 @@
     private string? steamError;
     private bool showLocked = true;
     private bool steamConfigured;
+
+    private bool storeSearchOpen;
+    private string storeTerm = "";
+    private List<SteamStoreResult>? storeResults;
 
     private static readonly string[] CommonPlatforms =
         ["PC", "Steam", "Epic Games", "GOG", "PlayStation 5", "PlayStation 4", "PlayStation 3", "PlayStation 2", "PlayStation",
@@ -322,9 +366,30 @@
     {
         var sel = owned?.FirstOrDefault(o => o.AppId == selectedAppId);
         if (sel is null) return;
-        game!.SteamAppId = sel.AppId;
-        game.SteamPlaytimeMinutes = sel.PlaytimeMinutes;
+        await LinkSteamApp(sel.AppId, sel.PlaytimeMinutes);
+    }
+
+    /// <summary>Vincula por AppID. Jogos da Família Steam não têm horas (a Steam só informa dos jogos comprados).</summary>
+    private async Task LinkSteamApp(int appId, int? playtimeMinutes)
+    {
+        game!.SteamAppId = appId;
+        game.SteamPlaytimeMinutes = playtimeMinutes;
+        storeSearchOpen = false;
+        storeResults = null;
         await SyncAchievements();
+        if (steamError is not null) { game.SteamAppId = null; game.SteamPlaytimeMinutes = null; }   // não deu: volta a ficar sem vínculo
+    }
+
+    private void OpenStoreSearch()
+    {
+        storeTerm = game!.Title;
+        storeResults = null;
+        storeSearchOpen = true;
+    }
+
+    private async Task SearchStore()
+    {
+        await RunSteam(async () => storeResults = await Steam.SearchStoreAsync(storeTerm));
     }
 
     private async Task SyncAchievements()
