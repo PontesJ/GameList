@@ -125,10 +125,10 @@
     @if (game.DisplayHours > 0)
     {
         <p class="muted small">
-            Total: @game.DisplayHours.ToString("0.#")h
+            Total: @Labels.Hours(game.DisplayHours)
             @if (game.SteamPlaytimeMinutes is > 0)
             {
-                <span>(@game.NonSteamPlaythroughHours.ToString("0.#")h nas jogatinas + @game.SteamHours.ToString("0.#")h na Steam)</span>
+                <span>(@Labels.Hours(game.NonSteamPlaythroughHours) nas jogatinas + @Labels.Hours(game.SteamHours) na Steam)</span>
             }
         </p>
     }
@@ -232,7 +232,7 @@
         <div class="row">
             <span class="muted small">
                 Steam app @game.SteamAppId
-                @if (game.SteamPlaytimeMinutes is int m) { <span> · @((m / 60.0).ToString("0.#"))h na Steam</span> }
+                @if (game.SteamPlaytimeMinutes is int m) { <span> · @Labels.Hours(m / 60m) na Steam</span> }
                 @if (game.AchievementsSyncedAt is DateTime d) { <span> · sincronizado em @d.ToString("dd/MM/yyyy HH:mm")</span> }
             </span>
         </div>
@@ -317,7 +317,7 @@
 
     private List<PickerOption> OwnedOptions() =>
         OrderedOwned().Select(o => new PickerOption(o.AppId.ToString(), o.Name, null,
-            $"{(o.PlaytimeMinutes / 60.0):0.#}h")).ToList();
+            Labels.Hours(o.PlaytimeMinutes / 60m))).ToList();
 
     protected override void OnParametersSet()
     {

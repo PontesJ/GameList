@@ -16,6 +16,10 @@ window.meusJogos = window.meusJogos || (function () {
         },
         restoreHomeScroll: function () {
             window.scrollTo(0, homeY);
+        },
+        resetHomeScroll: function () {
+            homeY = 0;
+            window.scrollTo(0, 0);
         }
     };
 })();

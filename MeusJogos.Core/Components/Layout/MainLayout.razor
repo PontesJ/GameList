@@ -1,7 +1,8 @@
 @inherits LayoutComponentBase
+@inject HomeFilterState Filters
 
 <header class="topbar">
-    <a href="" class="brand">🎮 Meus Jogos</a>
+    <a href="" class="brand" @onclick="Filters.Clear">🎮 Meus Jogos</a>
     <div class="row">
         <a href="config" class="btn" title="Configurações e backup">⚙</a>
         <a href="adicionar" class="btn btn-primary">+ Adicionar</a>

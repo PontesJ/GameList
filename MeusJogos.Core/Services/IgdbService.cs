@@ -51,15 +51,36 @@ public class IgdbService(HttpClient http, ISettingsStore settings)
     // Os outros (DLC, expansão, pacote, episódio, temporada...) só aparecem com includeDlc.
     private const string MainGameTypes = "(0,4,8,9,10,11)";
 
+    private const string Fields = "fields name, slug, cover.image_id, first_release_date, summary, genres.name, platforms.name, game_type;";
+
+    /// <summary>
+    /// Busca em duas consultas: a busca normal do IGDB e uma pelo nome exato (ou slug, que ignora
+    /// acento e maiúscula). Os de nome exato vêm primeiro — a busca normal às vezes deixa o jogo
+    /// principal de fora quando há muitas temporadas/DLCs com o mesmo nome (ex.: Pokémon GO).
+    /// </summary>
     public async Task<List<IgdbGame>> SearchAsync(string term, bool includeDlc = false, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(term)) return [];
-        var safe = term.Replace("\\", "").Replace("\"", "");
-        var where = includeDlc ? "" : $" where game_type = {MainGameTypes};";
-        var body = $"search \"{safe}\"; fields name, cover.image_id, first_release_date, summary, genres.name, platforms.name, game_type;{where} limit 30;";
+        var safe = term.Trim().Replace("\\", "").Replace("\"", "");
+        var typeFilter = includeDlc ? "" : $" & game_type = {MainGameTypes}";
+
+        var searchBody = $"search \"{safe}\"; {Fields}{(includeDlc ? "" : $" where game_type = {MainGameTypes};")} limit 30;";
+        var exactBody = $"{Fields} where (slug = \"{Slugify(safe)}\" | name ~ \"{safe}\"){typeFilter}; limit 10;";
 
         var cfg = await settings.GetAsync();
         var token = await GetTokenAsync(cfg, ct);
+
+        var exactTask = QueryAsync(exactBody, cfg, token, ct);
+        var searchTask = QueryAsync(searchBody, cfg, token, ct);
+        await Task.WhenAll(exactTask, searchTask);
+
+        // Nome exato primeiro, sem repetir.
+        var seen = new HashSet<int>();
+        return exactTask.Result.Concat(searchTask.Result).Where(g => seen.Add(g.Id)).ToList();
+    }
+
+    private async Task<List<IgdbGame>> QueryAsync(string body, AppSettings cfg, string token, CancellationToken ct)
+    {
         using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.igdb.com/v4/games")
         {
             Content = new StringContent(body, Encoding.UTF8, "text/plain")
@@ -82,6 +103,18 @@ public class IgdbService(HttpClient http, ISettingsStore settings)
             r.Platforms?.Select(p => p.Name).OfType<string>().ToList() ?? [],
             r.GameType
         )).ToList();
+    }
+
+    /// <summary>"Pokémon Go" → "pokemon-go" (mesmo formato do slug do IGDB).</summary>
+    internal static string Slugify(string text)
+    {
+        var sb = new StringBuilder();
+        foreach (var c in text.Normalize(NormalizationForm.FormD))
+        {
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
+            sb.Append(char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : '-');
+        }
+        return System.Text.RegularExpressions.Regex.Replace(sb.ToString(), "-+", "-").Trim('-');
     }
 
     private async Task<string> GetTokenAsync(AppSettings cfg, CancellationToken ct)

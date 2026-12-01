@@ -121,6 +121,16 @@ public class Achievement
 
 public static class Labels
 {
+    // Ponto no milhar e vírgula no decimal (4.245h, 335,3h), sem depender do idioma do celular.
+    private static readonly System.Globalization.NumberFormatInfo HoursFormat = new()
+    {
+        NumberGroupSeparator = ".",
+        NumberDecimalSeparator = ","
+    };
+
+    public static string Hours(decimal hours) => hours.ToString("#,0.#", HoursFormat) + "h";
+    public static string Hours(double hours) => Hours((decimal)hours);
+
     public static string Label(this GameStatus s) => s switch
     {
         GameStatus.QueroJogar => "Quero jogar",

@@ -1,4 +1,5 @@
 ﻿@page "/"
+@implements IDisposable
 @inject GameStore Store
 @inject HomeFilterState Filters
 @inject IJSRuntime JS
@@ -65,7 +66,7 @@ else
                     }
                     <div class="card-meta">
                         @if (g.Rating is int r) { <span>⭐ @r</span> }
-                        @if (g.DisplayHours > 0) { <span>⏱ @g.DisplayHours.ToString("0.#")h</span> }
+                        @if (g.DisplayHours > 0) { <span>⏱ @Labels.Hours(g.DisplayHours)</span> }
                         @if (g.AchievementProgress is var (u, t)) { <span>🏆 @u/@t</span> }
                     </div>
                 </div>
@@ -104,7 +105,11 @@ else
     private List<PickerOption> PlatformOptions() =>
         [new("", "Todas"), .. games.SelectMany(g => g.PlayedPlatforms).Distinct().Order().Select(p => new PickerOption(p, p))];
 
-    protected override void OnInitialized() => games = Store.GetAll();
+    protected override void OnInitialized()
+    {
+        games = Store.GetAll();
+        Filters.Cleared += OnFiltersCleared;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -112,10 +117,21 @@ else
         try
         {
             await JS.InvokeVoidAsync("meusJogos.trackHomeScroll");
-            await JS.InvokeVoidAsync("meusJogos.restoreHomeScroll");
+            await JS.InvokeVoidAsync(Filters.ScrollToTop ? "meusJogos.resetHomeScroll" : "meusJogos.restoreHomeScroll");
+            Filters.ScrollToTop = false;
         }
         catch (JSException) { }   // script não carregado: só não restaura a rolagem
     }
+
+    // Tocou em "Meus Jogos" com a tela inicial aberta: atualiza a tela e volta pro topo.
+    private void OnFiltersCleared() => _ = InvokeAsync(async () =>
+    {
+        StateHasChanged();
+        try { await JS.InvokeVoidAsync("meusJogos.resetHomeScroll"); } catch (JSException) { }
+        Filters.ScrollToTop = false;
+    });
+
+    public void Dispose() => Filters.Cleared -= OnFiltersCleared;
 
     private IEnumerable<Game> Filtered()
     {
